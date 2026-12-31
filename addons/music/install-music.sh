@@ -38,7 +38,7 @@ esac
 echo "==> Installing packages"
 apt-get update
 apt-get install -y mpv nodejs npm python3-venv python3-paho-mqtt pulseaudio-utils \
-    shairport-sync avahi-daemon curl ca-certificates iw
+    shairport-sync avahi-daemon curl ca-certificates iw patch
 # AirPlay 2 timing helper; only needed (and only packaged) where shairport-sync has AirPlay 2.
 apt-get install -y nqptp 2>/dev/null || echo "    (nqptp not available - AirPlay 1 only, fine for one room)"
 
@@ -68,10 +68,21 @@ ln -sf "$DEST/music-logs.sh" /usr/local/bin/music-logs
 # Every module (*.js), not a fixed list, so a newly added one is never left behind.
 install -m 644 "$SRC"/youtube-receiver/package.json "$SRC"/youtube-receiver/package-lock.json \
     "$SRC"/youtube-receiver/*.js "$DEST/youtube-receiver/"
+rm -rf "$DEST/youtube-receiver/patches"
+install -d "$DEST/youtube-receiver/patches"
+install -m 644 "$SRC"/youtube-receiver/patches/*.patch "$DEST/youtube-receiver/patches/"
 install -m 644 "$SRC/music.ini" "$DEST/music.default.ini"
 # Files edited on Windows may have CRLF line endings; strip them.
-sed -i 's/\r$//' "$DEST"/*.py "$DEST"/*.sh "$DEST/music.default.ini"
+sed -i 's/\r$//' "$DEST"/*.py "$DEST"/*.sh "$DEST/music.default.ini" \
+    "$DEST"/youtube-receiver/patches/*.patch
 (cd "$DEST/youtube-receiver" && npm ci --omit=dev --no-audit --no-fund)
+# Fixes for yt-cast-receiver that upstream hasn't released yet (see patches/README).
+# npm ci gives a fresh copy, so each patch applies exactly once.
+for p in "$DEST"/youtube-receiver/patches/*.patch; do
+    echo "    applying $(basename "$p")"
+    patch -p1 --forward --silent -d "$DEST/youtube-receiver/node_modules" < "$p" \
+        || { echo "ERROR: $(basename "$p") did not apply - YouTube casting will not work" >&2; exit 1; }
+done
 
 echo "==> Configuration"
 install -d /etc/picframe
