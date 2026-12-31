@@ -24,10 +24,15 @@ export function ytdlpRunner({ ytdlpPath, jsRuntime }) {
   });
 }
 
+// Lookups for a song someone pressed play on start at once. Prefetches wait until no
+// lookup is running: each yt-dlp run starts its own JavaScript runtime, and on a 1 GB
+// Pi 3 two or three at once push it into swap, making every lookup take minutes.
 export class StreamResolver {
   #run;
   #log;
   #cache = new Map(); // videoId -> { promise, pending, time }
+  #waiting = []; // prefetches not started yet: { videoId, start }
+  #running = 0;
 
   constructor({ run, log = () => {} }) {
     this.#run = run;
@@ -36,28 +41,58 @@ export class StreamResolver {
 
   // Promise of the stream URL. Concurrent and repeated requests share one lookup.
   get(videoId) {
-    const hit = this.#cache.get(videoId);
-    if (hit && (hit.pending || Date.now() - hit.time < CACHE_TTL_MS)) return hit.promise;
+    return this.#request(videoId, true);
+  }
 
-    const started = Date.now();
-    const entry = { pending: true, time: started };
-    entry.promise = this.#run(videoId).then((url) => {
+  // Look up in the background when nothing else is; errors are dealt with when it's played.
+  prefetch(videoId) {
+    if (videoId) this.#request(videoId, false).catch(() => {});
+  }
+
+  #request(videoId, urgent) {
+    const hit = this.#cache.get(videoId);
+    if (hit && (hit.pending || Date.now() - hit.time < CACHE_TTL_MS)) {
+      if (urgent) this.#startNow(videoId); // a queued prefetch is wanted now
+      return hit.promise;
+    }
+
+    const entry = { pending: true, time: Date.now() };
+    entry.promise = new Promise((go) => {
+      this.#waiting.push({ videoId, start: () => { this.#running++; go(); } });
+    }).then(() => this.#lookup(videoId)).then((url) => {
       entry.pending = false;
       entry.time = Date.now();
-      this.#log(`Looked up ${videoId} in ${((Date.now() - started) / 1000).toFixed(1)} s`);
       return url;
     }, (error) => {
-      this.#cache.delete(videoId); // don't cache failures
+      if (this.#cache.get(videoId) === entry) this.#cache.delete(videoId); // don't cache failures
       throw error;
     });
     this.#cache.set(videoId, entry);
     this.#trim();
+    if (urgent) this.#startNow(videoId);
+    else this.#startIfIdle();
     return entry.promise;
   }
 
-  // Start a lookup in the background; errors are dealt with when it's played.
-  prefetch(videoId) {
-    if (videoId) this.get(videoId).catch(() => {});
+  async #lookup(videoId) {
+    const started = Date.now();
+    try {
+      const url = await this.#run(videoId);
+      this.#log(`Looked up ${videoId} in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+      return url;
+    } finally {
+      this.#running--;
+      this.#startIfIdle();
+    }
+  }
+
+  #startNow(videoId) {
+    const i = this.#waiting.findIndex((job) => job.videoId === videoId);
+    if (i >= 0) this.#waiting.splice(i, 1)[0].start();
+  }
+
+  #startIfIdle() {
+    if (this.#running === 0 && this.#waiting.length) this.#waiting.shift().start();
   }
 
   // A cached URL failed to play (e.g. expired): look it up afresh next time.

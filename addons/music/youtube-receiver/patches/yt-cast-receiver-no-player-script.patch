@@ -1,0 +1,15 @@
+--- a/yt-cast-receiver/dist/lib/app/DefaultPlaylistRequestHandler.js	2026-12-31 15:32:11.737313800 +0200
++++ b/yt-cast-receiver/dist/lib/app/DefaultPlaylistRequestHandler.js	2026-12-31 16:44:16.552506800 +0200
+@@ -158,7 +158,11 @@
+ _DefaultPlaylistRequestHandler_innertube = new WeakMap(), _DefaultPlaylistRequestHandler_innertubeInitialClient = new WeakMap(), _DefaultPlaylistRequestHandler_innertubeTVClient = new WeakMap(), _DefaultPlaylistRequestHandler_innertubeMusicClient = new WeakMap(), _DefaultPlaylistRequestHandler_instances = new WeakSet(), _DefaultPlaylistRequestHandler_init = async function _DefaultPlaylistRequestHandler_init() {
+     if (!__classPrivateFieldGet(this, _DefaultPlaylistRequestHandler_innertube, "f")) {
+         // https://github.com/LuanRT/YouTube.js/issues/1043
+-        __classPrivateFieldSet(this, _DefaultPlaylistRequestHandler_innertube, await Innertube.create(), "f");
++        __classPrivateFieldSet(this, _DefaultPlaylistRequestHandler_innertube, await Innertube.create({
++            // NasPicFrame patch (upstream PR #15): only raw /next, /player and stats calls are
++            // made here, so skip fetching YouTube's player script (~400 MB RSS on a 1 GB Pi).
++            retrieve_player: false
++        }), "f");
+         __classPrivateFieldSet(this, _DefaultPlaylistRequestHandler_innertubeInitialClient, { ...__classPrivateFieldGet(this, _DefaultPlaylistRequestHandler_innertube, "f").session.context.client }, "f");
+         __classPrivateFieldSet(this, _DefaultPlaylistRequestHandler_innertubeTVClient, {
+             ...__classPrivateFieldGet(this, _DefaultPlaylistRequestHandler_innertube, "f").session.context.client,

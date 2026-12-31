@@ -48,6 +48,60 @@ test('forget drops a cached URL', async () => {
   assert.equal(calls.length, 2);
 });
 
+// A run that finishes only when the test says so.
+function manualRun() {
+  const calls = [];
+  const pending = new Map();
+  const run = (id) => {
+    calls.push(id);
+    return new Promise((resolve) => pending.set(id, () => resolve(`https://media.example/${id}`)));
+  };
+  const finish = async (id) => {
+    pending.get(id)();
+    await new Promise((r) => setImmediate(r));
+  };
+  return { run, calls, finish };
+}
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+test('prefetches run one at a time', async () => {
+  const { run, calls, finish } = manualRun();
+  const resolver = new StreamResolver({ run });
+  resolver.prefetch('a');
+  resolver.prefetch('b');
+  await tick();
+  assert.deepEqual(calls, ['a']);
+  await finish('a');
+  assert.deepEqual(calls, ['a', 'b']);
+});
+
+test('a played song is looked up at once, even while a prefetch runs', async () => {
+  const { run, calls, finish } = manualRun();
+  const resolver = new StreamResolver({ run });
+  resolver.prefetch('warmup');
+  resolver.prefetch('next');
+  const played = resolver.get('song');
+  await tick();
+  assert.deepEqual(calls, ['warmup', 'song']);
+  await finish('song');
+  assert.equal(await played, 'https://media.example/song');
+  await finish('warmup');
+  assert.deepEqual(calls, ['warmup', 'song', 'next']); // prefetch waits until idle
+});
+
+test('playing a queued prefetch starts it at once', async () => {
+  const { run, calls, finish } = manualRun();
+  const resolver = new StreamResolver({ run });
+  resolver.prefetch('warmup');
+  resolver.prefetch('next');
+  const played = resolver.get('next');
+  await tick();
+  assert.deepEqual(calls, ['warmup', 'next']);
+  await finish('next');
+  assert.equal(await played, 'https://media.example/next');
+});
+
 test('prefetch ignores empty ids and swallows errors', async () => {
   const { run, calls } = fakeRun({ fail: new Set(['bad']) });
   const resolver = new StreamResolver({ run });
