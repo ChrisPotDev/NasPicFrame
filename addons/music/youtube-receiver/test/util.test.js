@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  artworkUrl, clampPercent, cleanArtist, formatPairingCode, mpvArgs, readConfig, stateName, videoUrl,
+  artworkUrl, clampPercent, cleanArtist, formatPairingCode, mpvArgs, mpvVolume, readConfig, stateName, videoUrl,
 } from '../util.js';
 
 test('readConfig uses the YouTube name and defaults', () => {
@@ -30,8 +30,15 @@ test('mpv args route audio through PulseAudio under a fixed name', () => {
   assert.ok(args.includes('--audio-client-name=picframe-youtube'));
   assert.ok(args.includes('--input-ipc-server=/tmp/s'));
   assert.ok(args.includes('--script-opts=ytdl_hook-ytdl_path=/venv/bin/yt-dlp'));
-  assert.ok(args.includes('--volume=40'));
+  assert.ok(args.includes('--volume=74')); // 40% signal level on mpv's cubic scale
   assert.ok(args.includes('--no-video'));
+});
+
+test('mpvVolume makes the percentage the signal level', () => {
+  assert.equal(mpvVolume(0), 0);
+  assert.equal(mpvVolume(100), 100);
+  assert.equal(mpvVolume(40), 74);
+  assert.ok(Math.abs((mpvVolume(39) / 100) ** 3 - 0.39) < 0.01);
 });
 
 test('URLs', () => {

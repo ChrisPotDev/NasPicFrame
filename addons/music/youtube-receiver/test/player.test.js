@@ -66,7 +66,7 @@ test('volume, pause and position', async () => {
   const player = new MpvPlayer(mpv, { startVolume: 40 });
   assert.deepEqual(await player.doGetVolume(), { level: 40, muted: false });
   assert.equal(await player.doSetVolume({ level: 65, muted: true }), true);
-  assert.equal(mpv.props.volume, 65);
+  assert.equal(mpv.props.volume, 87); // cube root: mpv's scale is cubic
   assert.equal(mpv.props.mute, true);
   assert.deepEqual(await player.doGetVolume(), { level: 65, muted: true });
   await player.doPause();

@@ -25,6 +25,12 @@ export function clampPercent(value) {
   return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;
 }
 
+// mpv's volume is cubic (gain = (v/100)^3), so a phone at 40% would play at 6% of full
+// level (-24 dB). Take the cube root so the phone's percentage is the signal level.
+export function mpvVolume(level) {
+  return Math.round(100 * Math.cbrt(clampPercent(level) / 100));
+}
+
 // mpv runs once for the receiver's lifetime and is driven over its JSON IPC socket.
 export function mpvArgs({ socketPath, ytdlpPath, jsRuntime = 'node', startVolume }) {
   return [
@@ -38,7 +44,7 @@ export function mpvArgs({ socketPath, ytdlpPath, jsRuntime = 'node', startVolume
     // under a fixed name and route it to the DAC or the headphone jack.
     '--ao=pulse',
     '--audio-client-name=picframe-youtube',
-    `--volume=${clampPercent(startVolume)}`,
+    `--volume=${mpvVolume(startVolume)}`,
     '--volume-max=100',
     '--ytdl-format=bestaudio/best',
     `--script-opts=ytdl_hook-ytdl_path=${ytdlpPath}`,

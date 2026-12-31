@@ -1,7 +1,7 @@
 // yt-cast-receiver Player implementation that plays audio through mpv.
 
 import { Player } from 'yt-cast-receiver';
-import { videoUrl } from './util.js';
+import { mpvVolume, videoUrl } from './util.js';
 
 const LOAD_TIMEOUT_MS = 60000; // yt-dlp can take a while on a Pi 3
 
@@ -127,7 +127,7 @@ export class MpvPlayer extends Player {
   }
 
   async doSetVolume(volume) {
-    const ok = (await this.#set('volume', volume.level)) && (await this.#set('mute', volume.muted));
+    const ok = (await this.#set('volume', mpvVolume(volume.level))) && (await this.#set('mute', volume.muted));
     if (ok) this.#volume = { level: volume.level, muted: volume.muted };
     return ok;
   }
